@@ -20,7 +20,14 @@
   const MP = window.TORAM_MP || {};
   const MPR = window.TORAM_MP_RULES || { halveNext: [], allMp: [], asuraExempt: [], notes: {} };
   const TREE_OF = {};
-  const BIG_OF = {}, TYPE_OF = {};
+  const BIG_OF = {}, TYPE_OF = {}, TREE_ICON = {};
+  for (const g of GROUPS) if (g.icon) TREE_ICON[g.tree] = g.icon;
+  const TREE_EXTRA = window.TORAM_TREE_ICON_EXTRA || {};
+  const treeImg = (tree, cls) => {
+    const id = TREE_ICON[tree];
+    const src = (IMG.skills[id] && IMG.skills[id].src) || TREE_EXTRA[id];
+    return src ? el("img", { class: cls || "tree-ic", src, alt: "" }) : null;
+  };
   for (const g of GROUPS) {
     for (const id of g.dmg) { TREE_OF[id] = g.tree; BIG_OF[id] = g.big; TYPE_OF[id] = "dmg"; }
     for (const id of g.buff) { TREE_OF[id] = g.tree; BIG_OF[id] = g.big; TYPE_OF[id] = "buff"; }
@@ -49,12 +56,14 @@
   //   連擊：MP -100×(連擊位置-1)；增幅：最後一招 MP 加倍；
   //   補位：該招不扣 MP，改存成「保存MP」給後面的技能用，連擊結束還有剩就扣自己（多個補位時後者覆蓋前者）；
   //   反射：預設沒受到傷害，下一招 MP -100（受到傷害的話就不會減）
+  const MP_LIMIT = 2000;
   function computeMP(c) {
     const per = [], notes = new Set();
     let halve = false, asura = false, reflect = false, refund = false;
-    let pool = 0, paid = 0, unknown = false, allMp = false, reflectSave = 0;
+    let pool = 0, paid = 0, unknown = false, allMp = false, reflectSave = 0, breakAt = -1;
     c.slots.forEach((s, i) => {
       const id = s.skill, last = i === c.slots.length - 1;
+      if (breakAt >= 0) { per.push({ base: MP[id], cost: null, skipped: true, pool: 0 }); return; }
       let b = MP[id];
       if (b == null) { unknown = true; per.push({ base: null, cost: null, pool }); halve = false; return; }
       if (id === MPR.aerialSlay && i > 0) b = 100;
@@ -65,6 +74,10 @@
       if (s.effect === "Consecutive") cost = Math.max(0, cost - 100 * i);
       if (reflect) { reflectSave += Math.min(100, cost); cost = Math.max(0, cost - 100); }
       if (s.effect === "Smite" && last) cost *= 2;
+      // 斷連：實際需要的 MP 超過上限 2000 時施放不出來，連擊在這招中斷
+      if (s.effect !== "Save" && cost > MP_LIMIT) {
+        breakAt = i; per.push({ base: MP[id], cost, broken: true, pool: 0 }); return;
+      }
       let back = 0;
       if (refund) { back = Math.ceil(cost / 200) * 100; }
       let self;
@@ -75,20 +88,27 @@
       per.push({ base: MP[id], cost: s.effect === "Save" ? 0 : cost, self, saved: s.effect === "Save" ? cost : 0, use, back, pool });
       if (MPR.allMp.includes(id)) allMp = true;
       if (MPR.notes[id]) notes.add(`${label("skills", id)}：${MPR.notes[id]}`);
-      halve = MPR.halveNext.includes(id);
+      // 多重狩獵：主手弩＋副手小刀時變成「獵狼猛襲」，下一招 MP 減半（依格子上的勾選）
+      halve = MPR.halveNext.includes(id) || (id === "Multiple Hunt" && !!s.dagger);
       if (id === MPR.asura) asura = true;
       reflect = s.effect === "Reflection";
       refund = id === MPR.horizonCut;
     });
-    paid += pool; // 補位剩下的保存MP，連擊結束時扣自己
-    if (pool > 0) notes.add(`補位剩下的 ${pool} 保存MP 會在連擊結束時扣除（已算進總和）`);
+    if (breakAt >= 0) {
+      notes.add(`第 ${breakAt + 1} 招需要 ${per[breakAt].cost} MP（超過 ${MP_LIMIT}），連擊在這招斷連：這招${breakAt < c.slots.length - 1 ? "和後面的招式" : ""}不施放、不計入` +
+        (pool > 0 ? `，補位剩下的 ${pool} 保存MP 也不會扣` : ""));
+    } else {
+      paid += pool; // 補位剩下的保存MP，連擊結束時扣自己
+      if (pool > 0) notes.add(`補位剩下的 ${pool} 保存MP 會在連擊結束時扣除（已算進總和）`);
+    }
     if (allMp) notes.add("含「消耗全部 MP」的技能，實際消耗會比總和多");
     if (reflectSave) notes.add(`反射以沒受到傷害計算（已少 ${reflectSave}），受到傷害的話總 MP 會多這些`);
     if (unknown) notes.add("有技能查不到 MP，未算進總和");
     return { per, total: Math.max(0, paid), notes: [...notes] };
   }
   // 技能下方的 MP：第一行是這招實際消耗，第二行（有的話）是補位保存MP的剩餘量
-  const mpLines = (p) => [p.base == null ? "MP ?" : `MP ${p.cost}`].concat(p.pool > 0 ? [`(${p.pool})`] : []);
+  const mpLines = (p) => p.skipped ? ["未施放"] : p.broken ? [`MP ${p.cost}`, "斷連"] :
+    [p.base == null ? "MP ?" : `MP ${p.cost}`].concat(p.pool > 0 ? [`(${p.pool})`] : []);
   const RULE_TEXT = { passive: "被動技能，無法放入連擊", ex: "EX 技能，無法放入連擊",
     no: "無法放入連擊", notLead: "無法放在連擊的第一招" };
   const canCombo = (id) => !["passive", "ex", "no"].includes(RULES[id]);
@@ -141,8 +161,8 @@
       note: typeof c.note === "string" ? c.note : "",
       checked: c.checked !== false,
       slots: (c.slots || []).filter((x) => x && x.skill).slice(0, MAX_SLOTS)
-        .map((x, i) => ({ skill: String(x.skill), effect: i === 0 ? null : (x.effect || null),
-          note: typeof x.note === "string" ? x.note : "" })),
+        .map((x, i) => Object.assign({ skill: String(x.skill), effect: i === 0 ? null : (x.effect || null),
+          note: typeof x.note === "string" ? x.note : "" }, x.dagger ? { dagger: true } : {})),
     }));
     return s;
   }
@@ -240,6 +260,111 @@
     }
   }
 
+  // ---------- Markdown（註解用的簡易版） ----------
+  // 支援：# 標題、**粗體**、*斜體*、`程式碼`、~~刪除線~~、- 清單、1. 編號清單、> 引用、--- 分隔線
+  function mdInline(str) {
+    const runs = [], re = /(\*\*|__)(.+?)\1|(\*|_)(.+?)\3|`([^`]+)`|~~(.+?)~~/g;
+    let last = 0, m;
+    while ((m = re.exec(str))) {
+      if (m.index > last) runs.push({ t: str.slice(last, m.index) });
+      if (m[2] != null) runs.push({ t: m[2], b: true });
+      else if (m[4] != null) runs.push({ t: m[4], i: true });
+      else if (m[5] != null) runs.push({ t: m[5], code: true });
+      else runs.push({ t: m[6], del: true });
+      last = re.lastIndex;
+    }
+    if (last < str.length) runs.push({ t: str.slice(last) });
+    return runs;
+  }
+  function mdBlocks(text) {
+    return String(text || "").split(/\r?\n/).map((line) => {
+      let m;
+      if ((m = line.match(/^(#{1,3})\s+(.*)$/))) return { type: "h", level: m[1].length, runs: mdInline(m[2]) };
+      if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) return { type: "hr" };
+      if ((m = line.match(/^\s*[-*+]\s+(.*)$/))) return { type: "li", mark: "•", runs: mdInline(m[1]) };
+      if ((m = line.match(/^\s*(\d+)[.)]\s+(.*)$/))) return { type: "li", mark: m[1] + ".", runs: mdInline(m[2]) };
+      if ((m = line.match(/^>\s?(.*)$/))) return { type: "quote", runs: mdInline(m[1]) };
+      return { type: "p", runs: mdInline(line) };
+    });
+  }
+  const escHtml = (t) => t.replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+  function mdHtml(text) {
+    const inl = (runs) => runs.map((r) => {
+      const t = escHtml(r.t);
+      return r.b ? `<b>${t}</b>` : r.i ? `<i>${t}</i>` : r.code ? `<code>${t}</code>` : r.del ? `<s>${t}</s>` : t;
+    }).join("");
+    return mdBlocks(text).map((bk) => bk.type === "h" ? `<div class="md-h md-h${bk.level}">${inl(bk.runs)}</div>`
+      : bk.type === "hr" ? `<hr>` : bk.type === "li" ? `<div class="md-li"><span class="md-mark">${escHtml(bk.mark)}</span>${inl(bk.runs)}</div>`
+      : bk.type === "quote" ? `<div class="md-quote">${inl(bk.runs)}</div>` : `<div>${inl(bk.runs) || "&nbsp;"}</div>`).join("");
+  }
+  const hasMd = (t) => /(\*\*|__|`|~~|^\s*#{1,3}\s|^\s*[-*+]\s|^\s*\d+[.)]\s|^>|(^|[^*])\*[^*\s])/m.test(t || "");
+  // 在 canvas 上排版 Markdown：回傳每一行的片段和高度
+  function mdLayout(ctx, text, maxW, size, opt) {
+    opt = opt || {};
+    const lines = [];
+    const fontOf = (r, scale, bold) => `${r.i ? "italic " : ""}${r.b || bold ? "bold " : ""}${Math.round(size * scale)}px ${r.code ? "Consolas, monospace" : FONT}`;
+    for (const bk of mdBlocks(text)) {
+      if (bk.type === "hr") { lines.push({ hr: true, h: size * 0.9, segs: [] }); continue; }
+      const scale = bk.type === "h" ? [0, 1.35, 1.2, 1.1][bk.level] : 1;
+      const bold = bk.type === "h";
+      const lh = size * scale * 1.42;
+      const indent = bk.type === "li" ? size * 1.3 : bk.type === "quote" ? size * 0.9 : 0;
+      let line = { segs: [], h: lh, w: indent, quote: bk.type === "quote" };
+      if (bk.type === "li") line.segs.push({ t: bk.mark, font: fontOf({}, 1, false), x: size * 0.2, kind: "mark" });
+      const push = () => { lines.push(line); line = { segs: [], h: lh, w: indent, quote: bk.type === "quote" }; };
+      for (const r of bk.runs) {
+        const font = fontOf(r, scale, bold);
+        ctx.font = font;
+        for (const tk of tokens(r.t)) {
+          let tw = ctx.measureText(tk).width;
+          if (line.w + tw > maxW && line.w > indent) { push(); if (/^\s+$/.test(tk)) continue; }
+          // 單一個超長的字：硬切
+          let rest = tk;
+          while (line.w + ctx.measureText(rest).width > maxW && rest.length > 1) {
+            let k = rest.length - 1;
+            while (k > 1 && line.w + ctx.measureText(rest.slice(0, k)).width > maxW) k--;
+            line.segs.push({ t: rest.slice(0, k), font, x: line.w, r }); push(); rest = rest.slice(k);
+          }
+          tw = ctx.measureText(rest).width;
+          line.segs.push({ t: rest, font, x: line.w, r }); line.w += tw;
+        }
+      }
+      if (!bk.runs.length || !bk.runs.some((r) => r.t)) line.h = size * 0.8;
+      push();
+    }
+    while (lines.length && !lines[lines.length - 1].segs.length && !lines[lines.length - 1].hr) lines.pop();
+    if (opt.maxLines && lines.length > opt.maxLines) {
+      lines.length = opt.maxLines;
+      const lst = lines[lines.length - 1].segs; if (lst.length) lst[lst.length - 1].t = lst[lst.length - 1].t.replace(/.$/, "…");
+    }
+    return { lines, height: lines.reduce((a, l) => a + l.h, 0) };
+  }
+  // 畫出 mdLayout 的結果；align = "left" 或 "center"（center 時 x 是中線）
+  function mdDraw(ctx, lay, x, y, colors, align, stroke) {
+    let yy = y;
+    for (const ln of lay.lines) {
+      const mid = yy + ln.h / 2;
+      if (ln.hr) {
+        ctx.strokeStyle = colors.line; ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(x, mid); ctx.lineTo(x + (colors.hrW || 100), mid); ctx.stroke();
+        yy += ln.h; continue;
+      }
+      const ox = align === "center" ? x - ln.w / 2 : x;
+      if (ln.quote) { ctx.fillStyle = colors.line; ctx.fillRect(ox + 2, yy + ln.h * 0.12, 3, ln.h * 0.76); }
+      for (const sg of ln.segs) {
+        ctx.font = sg.font; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        const r = sg.r || {};
+        const w = ctx.measureText(sg.t).width;
+        if (r.code) { ctx.fillStyle = colors.codeBg; ctx.fillRect(ox + sg.x - 2, yy + ln.h * 0.15, w + 4, ln.h * 0.7); }
+        const col = sg.kind === "mark" ? colors.mark : r.code ? colors.code : ln.quote ? colors.quote : colors.text;
+        if (stroke) { ctx.lineWidth = stroke; ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineJoin = "round"; ctx.strokeText(sg.t, ox + sg.x, mid); }
+        ctx.fillStyle = col; ctx.fillText(sg.t, ox + sg.x, mid);
+        if (r.del) { ctx.strokeStyle = col; ctx.lineWidth = Math.max(1.5, ln.h * 0.06); ctx.beginPath(); ctx.moveTo(ox + sg.x, mid); ctx.lineTo(ox + sg.x + w, mid); ctx.stroke(); }
+      }
+      yy += ln.h;
+    }
+  }
+
   // ---------- 匯出 ----------
   const FONT = '"Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif';
 
@@ -309,15 +434,13 @@
         ctx.font = f.name;
         const nm = o.names ? wrap(ctx, label("skills", s.skill), capW, 2) : [];
         const mp = mpc ? mpLines(mpc.per[i]) : [];
-        ctx.font = f.snote;
-        const sn = o.notes && s.note ? wrap(ctx, s.note, capW, 3) : [];
+        const sn = o.notes && s.note ? mdLayout(ctx, s.note, capW, R * 0.27, { maxLines: 3 }) : { lines: [], height: 0 };
         return { nm, mp, sn };
       });
-      const capH = Math.max(0, ...caps.map((k) => (k.nm.length + k.mp.length) * lh.name + k.sn.length * lh.snote));
-      ctx.font = f.note;
-      const noteLines = hasNote ? wrap(ctx, c.note, w - R * 0.5, 0) : [];
-      const noteH = noteLines.length ? noteLines.length * lh.note + R * 0.5 : 0;
-      return { combo: c, mpc, w, caps, capH: capH ? capH + R * 0.12 : 0, noteLines, noteH,
+      const capH = Math.max(0, ...caps.map((k) => (k.nm.length + k.mp.length) * lh.name + k.sn.height));
+      const noteLay = hasNote ? mdLayout(ctx, c.note, w - R * 0.5, R * 0.33) : { lines: [], height: 0 };
+      const noteH = noteLay.lines.length ? noteLay.height + R * 0.5 : 0;
+      return { combo: c, mpc, w, caps, capH: capH ? capH + R * 0.12 : 0, noteLay, noteH,
         h: titleH + g.H + (capH ? capH + R * 0.12 : 0) + noteH };
     });
     const width = Math.ceil(pad * 2 + Math.max(...rows.map((r) => r.w)));
@@ -332,8 +455,10 @@
     const ctx = cv.getContext("2d");
     const dark = o.bg === "dark";
     const C = dark
-      ? { title: "#f5e6c4", name: "#e6d6b6", snote: "#ffd36b", note: "#eadfc9", noteBg: "#1a140d", noteLine: "#6b5636", mp: "#7fc4ff" }
-      : { title: "#222", name: "#222", snote: "#8a5a00", note: "#222", noteBg: "rgba(255,255,255,.75)", noteLine: "#b9a37a", mp: "#1f5fb8" };
+      ? { title: "#f5e6c4", name: "#e6d6b6", snote: "#ffd36b", note: "#eadfc9", noteBg: "#1a140d", noteLine: "#6b5636", mp: "#7fc4ff",
+          mdMark: "#e2b26b", mdCode: "#ffd9a0", mdQuote: "#b9ab92", codeBg: "rgba(255,255,255,.08)" }
+      : { title: "#222", name: "#222", snote: "#8a5a00", note: "#222", noteBg: "rgba(255,255,255,.75)", noteLine: "#b9a37a", mp: "#1f5fb8",
+          mdMark: "#8a5a00", mdCode: "#6b3d00", mdQuote: "#555", codeBg: "rgba(0,0,0,.07)" };
 
     if (dark) {
       ctx.fillStyle = "#000"; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -374,18 +499,18 @@
         let yy = cy0 + L.lh.name / 2;
         for (const ln of k.nm) { text(ln, cx, yy, L.f.name, C.name, "center"); yy += L.lh.name; }
         for (const ln of k.mp) { text(ln, cx, yy, L.f.name, C.mp, "center"); yy += L.lh.name; }
-        for (const ln of k.sn) { text(ln, cx, yy, L.f.snote, C.snote, "center"); yy += L.lh.snote; }
+        if (k.sn.lines.length) mdDraw(ctx, k.sn, cx, yy - L.lh.name / 2, { text: C.snote, mark: C.snote, code: C.snote, codeBg: C.codeBg, quote: C.snote, line: C.noteLine }, "center", dark ? 0 : L.R * 0.07);
       });
       // 整組的註解
-      if (row.noteLines.length) {
+      if (row.noteLay.lines.length) {
         const top = ry + L.g.H + row.capH + L.R * 0.15;
-        const h = row.noteLines.length * L.lh.note + L.R * 0.25;
+        const h = row.noteLay.height + L.R * 0.25;
         ctx.fillStyle = C.noteBg; ctx.strokeStyle = C.noteLine; ctx.lineWidth = Math.max(1, L.R * 0.025);
         ctx.beginPath();
         if (ctx.roundRect) ctx.roundRect(L.pad, top, row.w, h, L.R * 0.12); else ctx.rect(L.pad, top, row.w, h);
         ctx.fill(); ctx.stroke();
-        let yy = top + L.R * 0.125 + L.lh.note / 2;
-        for (const ln of row.noteLines) { text(ln, L.pad + L.R * 0.25, yy, L.f.note, C.note); yy += L.lh.note; }
+        mdDraw(ctx, row.noteLay, L.pad + L.R * 0.25, top + L.R * 0.125,
+          { text: C.note, mark: C.mdMark, code: C.mdCode, codeBg: C.codeBg, quote: C.mdQuote, line: C.noteLine, hrW: row.w - L.R * 0.5 }, "left", 0);
       }
       y += row.h + (ri < L.rows.length - 1 ? L.gap : 0);
     });
@@ -535,10 +660,11 @@
     box.style.width = g.W + "px";
     if (slot) {
       box.append(el("div", { class: "cap" }, label("skills", slot.skill)));
+      if (slot.skill === "Multiple Hunt" && slot.dagger) box.append(el("div", { class: "cap mh" }, "弩＋小刀"));
       if (showMp()) {
-        for (const ln of mpLines(computeMP(state.combos[ci]).per[i])) box.append(el("div", { class: "cap mp" }, ln));
+        for (const ln of mpLines(computeMP(state.combos[ci]).per[i])) box.append(el("div", { class: "cap mp" + (ln === "斷連" || ln === "未施放" ? " brk" : "") }, ln));
       }
-      if (slot.note) box.append(el("div", { class: "cap note" }, slot.note));
+      if (slot.note) { const n = el("div", { class: "cap note md" }); n.innerHTML = mdHtml(slot.note); box.append(n); }
       const bad = slotProblem(state.combos[ci], i);
       if (bad) { box.classList.add("bad"); box.append(el("div", { class: "cap warn" }, "⚠ " + bad)); }
     }
@@ -580,8 +706,11 @@
       for (let i = 0; i < n; i++) row.append(slotCanvas(ci, i, c.slots[i], active && sel.i === i));
       if (n < MAX_SLOTS) row.append(slotCanvas(ci, n, null, active && sel.i >= n));
 
+      const preview = el("div", { class: "md-preview", title: "Markdown 預覽（匯出的圖片會照這個樣子）" });
+      const showPreview = () => { preview.hidden = !hasMd(c.note); if (!preview.hidden) preview.innerHTML = mdHtml(c.note); };
       const note = el("textarea", { class: "combo-note", rows: 2, value: c.note || "",
-        oninput: (e) => { c.note = e.target.value; save(); } });
+        oninput: (e) => { c.note = e.target.value; save(); showPreview(); } });
+      showPreview();
       const box = el("div", { class: "combo" + (active ? " active" : ""), "data-ci": ci }, head, row);
       if (showMp() && c.slots.length) {
         const ns = computeMP(c).notes;
@@ -594,7 +723,7 @@
           c.slots.map((sl, i) => slotProblem(c, i) ? `第 ${i + 1} 招「${label("skills", sl.skill)}」${slotProblem(c, i)}` : null).filter(Boolean).join("；")));
       }
       if (active) box.append(slotTools(c));
-      box.append(note);
+      box.append(note, preview);
       root.append(box);
     });
   }
@@ -617,6 +746,10 @@
         title: "在這招後面插入一招：按下後再從右邊選技能", onclick: () => toggleInsert(sel.i + 1) }, "向後插入"),
       el("input", { type: "text", class: "slot-note", disabled: !has, value: s ? s.note || "" : "",
         oninput: (e) => { s.note = e.target.value; save(); updateCaption(); } }),
+      s && s.skill === "Multiple Hunt" ? el("label", { class: "mh-opt", title: "主手弩＋副手小刀時，多重狩獵會變成獵狼猛襲，下一招 MP 消耗減半" },
+        el("input", { type: "checkbox", checked: !!s.dagger, onchange: (e) => {
+          if (e.target.checked) s.dagger = true; else delete s.dagger; commit(); } }),
+        "弩＋小刀（下一招 MP 減半）") : null,
       el("span", { class: "hint" }, "電腦上可以直接拖曳技能換位置"),
     );
   }
@@ -633,7 +766,7 @@
     const s = curCombo().slots[sel.i];
     if (!box || !s) return;
     let n = box.querySelector(".cap.note");
-    if (s.note) { if (!n) { n = el("div", { class: "cap note" }); box.append(n); } n.textContent = s.note; }
+    if (s.note) { if (!n) { n = el("div", { class: "cap note md" }); box.append(n); } n.innerHTML = mdHtml(s.note); }
     else if (n) n.remove();
   }
 
@@ -729,7 +862,8 @@
           const ids = [...g.dmg, ...g.buff].filter(usable);
           if (!ids.length) continue;
           if (g.big !== big) { big = g.big; head(big); }
-          head(g.tree, true); add(ids);
+          const h = el("div", { class: "grp sub" }, treeImg(g.tree), g.tree);
+          grid.append(h); add(ids);
         }
         if (rest.length) { head("未分類"); add(rest); }
       } else if (mode === "type") {
@@ -834,7 +968,7 @@
     const box = el("div", { class: "fgroup" },
       el("label", { class: "fbig" }, bigBox, big),
       el("div", { class: "ftrees" }, ...trees.map((t) =>
-        el("label", { class: "ftree" }, el("input", { type: "checkbox", "data-tree": t }), t.replace(/技能$/, "")))));
+        el("label", { class: "ftree", title: t }, el("input", { type: "checkbox", "data-tree": t }), treeImg(t), el("span", {}, t)))));
     panel.append(box);
     bigBox.onchange = () => { for (const t of trees) bigBox.checked ? fTrees.add(t) : fTrees.delete(t); syncFilter(); };
   }
