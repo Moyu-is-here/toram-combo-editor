@@ -67,7 +67,8 @@
     let sh = document.getElementById("skillSheet");
     if (!sh) {
       sh = el("div", { id: "skillSheet", class: "sheet-wrap" });
-      sh.addEventListener("click", (e) => { if (e.target === sh) sh.hidden = true; });
+      // 剛打開的 0.4 秒內不理會點背景（手指放開時產生的點擊會落在背景上）
+      sh.addEventListener("click", (e) => { if (e.target === sh && Date.now() - (+sh.dataset.openAt || 0) > 400) sh.hidden = true; });
       document.body.append(sh);
     }
     const im = IMG.skills[id];
@@ -90,6 +91,7 @@
         url ? el("a", { class: "sheet-link", href: url, target: "_blank", rel: "noopener" }, "在布偶的魔法書查看")
           : el("span", { class: "sheet-none" }, "布偶的魔法書沒有這個技能的頁面"),
         el("button", { onclick: () => { sh.hidden = true; } }, "關閉"))));
+    sh.dataset.openAt = Date.now();
     sh.hidden = false;
   }
   function bindLongPress(node, id) {
@@ -109,8 +111,8 @@
     // 長按後放開手指產生的那次點擊不要算（不然會把技能放進連擊）
     node.addEventListener("click", (e) => { if (suppressClick) { suppressClick = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
   }
-  function bindGrimoire(node, id) {
-    bindLongPress(node, id);
+  function bindGrimoire(node, id, noLongPress) {
+    if (!noLongPress) bindLongPress(node, id);
     node.addEventListener("contextmenu", (e) => {
       // 手機長按會觸發右鍵選單，擋掉
       if (Date.now() - lastTouch < 1500) { e.preventDefault(); return; }
@@ -694,6 +696,114 @@
   const UI_R = 34;
   const dpr = () => Math.min(window.devicePixelRatio || 1, 3);
 
+  // ---------- 拖曳換位置（自己寫的，電腦和手機都能用） ----------
+  // 電腦：按住滑鼠拖動。手機：長按約 0.35 秒（格子浮起）後移動手指拖曳；浮起後不動直接放開＝開技能小卡。
+  // 拖動時其他格子會滑開讓位，放開後技能滑進新位置。
+  let drag = null;
+  function bindSlotDrag(cv, box, ci, i, id) {
+    let pend = null;
+    const clearPend = () => { if (pend) { clearTimeout(pend.timer); box.classList.remove("lifted"); pend = null; } };
+    cv.addEventListener("pointerdown", (e) => {
+      if (e.button !== 0 || drag) return;
+      const touch = e.pointerType === "touch";
+      if (touch) lastTouch = Date.now();
+      pend = { x0: e.clientX, y0: e.clientY, touch, armed: !touch, timer: null };
+      if (touch) pend.timer = setTimeout(() => {
+        if (!pend) return;
+        pend.armed = true; box.classList.add("lifted");
+        if (navigator.vibrate) navigator.vibrate(15);
+      }, 350);
+    });
+    // 手機：格子浮起後，阻止畫面跟著捲動
+    cv.addEventListener("touchmove", (e) => { if (drag || (pend && pend.armed)) e.preventDefault(); }, { passive: false });
+    cv.addEventListener("pointermove", (e) => {
+      if (drag || !pend) return;
+      const d = Math.hypot(e.clientX - pend.x0, e.clientY - pend.y0);
+      if (!pend.armed) { if (pend.touch && d > 10) clearPend(); return; }
+      if (d > 6) { const p = pend; pend = null; clearTimeout(p.timer); startDrag(e, cv, box, ci, i); }
+    });
+    cv.addEventListener("pointerup", () => {
+      if (!pend) return;
+      const p = pend; clearPend();
+      if (p.touch && p.armed) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 400); skillSheet(id); }
+    });
+    cv.addEventListener("pointercancel", clearPend);
+    cv.addEventListener("click", (e) => { if (suppressClick) { suppressClick = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  }
+  function startDrag(e, cv, box, ci, from) {
+    const row = box.parentElement;
+    const boxes = [...row.querySelectorAll(".slot")].filter((b) => b.dataset.filled === "1");
+    const rects = boxes.map((b) => b.getBoundingClientRect());
+    const r0 = cv.getBoundingClientRect();
+    const ghost = document.createElement("canvas");
+    ghost.width = cv.width; ghost.height = cv.height;
+    ghost.getContext("2d").drawImage(cv, 0, 0);
+    ghost.style.width = r0.width + "px"; ghost.style.height = r0.height + "px";
+    ghost.className = "drag-ghost";
+    document.body.append(ghost);
+    drag = { ci, from, to: from, boxes, rects, ghost, ox: e.clientX - r0.left, oy: e.clientY - r0.top };
+    box.classList.remove("lifted"); box.classList.add("drag-src");
+    document.body.classList.add("dragging-slot");
+    moveGhost(e.clientX, e.clientY);
+    window.addEventListener("pointermove", onDragMove, { passive: false });
+    window.addEventListener("pointerup", onDragEnd);
+    window.addEventListener("pointercancel", cancelDrag);
+    window.addEventListener("keydown", onDragKey);
+    hideTip();
+  }
+  function moveGhost(x, y) {
+    drag.ghost.style.left = (x - drag.ox) + "px";
+    drag.ghost.style.top = (y - drag.oy) + "px";
+  }
+  function dragTarget(x, y) {
+    let best = drag.from, bd = Infinity;
+    drag.rects.forEach((r, k) => {
+      const cx = r.left + r.width * 0.42, cy = r.top + r.height * 0.3;
+      const d = Math.hypot(x - cx, (y - cy) * 1.6);
+      if (d < bd) { bd = d; best = k; }
+    });
+    return best;
+  }
+  function layoutPreview() {
+    const n = drag.boxes.length;
+    const order = [...Array(n).keys()];
+    order.splice(drag.from, 1); order.splice(drag.to, 0, drag.from);
+    order.forEach((k, pos) => {
+      const a = drag.rects[k], b = drag.rects[pos];
+      drag.boxes[k].style.transform = (a === b) ? "" : `translate(${b.left - a.left}px, ${b.top - a.top}px)`;
+    });
+  }
+  function onDragMove(e) {
+    if (!drag) return;
+    e.preventDefault();
+    moveGhost(e.clientX, e.clientY);
+    const to = dragTarget(e.clientX, e.clientY);
+    if (to !== drag.to) { drag.to = to; layoutPreview(); }
+  }
+  function endDrag() {
+    window.removeEventListener("pointermove", onDragMove);
+    window.removeEventListener("pointerup", onDragEnd);
+    window.removeEventListener("pointercancel", cancelDrag);
+    window.removeEventListener("keydown", onDragKey);
+    document.body.classList.remove("dragging-slot");
+    const d = drag; drag = null;
+    d.ghost.remove();
+    suppressClick = true; setTimeout(() => { suppressClick = false; }, 300);
+    return d;
+  }
+  function onDragEnd() {
+    if (!drag) return;
+    const d = endDrag();
+    if (d.to !== d.from) moveSlot(d.ci, d.from, d.to);
+    render();
+    // 放下的那招彈一下
+    const boxes = document.querySelectorAll(`.combo[data-ci="${d.ci}"] .slot`);
+    const landed = boxes[d.to !== d.from && sel.c === d.ci && sel.i === d.to ? d.to : d.from];
+    if (landed) { landed.classList.add("dropped"); setTimeout(() => landed.classList.remove("dropped"), 400); }
+  }
+  function cancelDrag() { if (!drag) return; endDrag(); render(); }
+  function onDragKey(e) { if (e.key === "Escape") cancelDrag(); }
+
   function slotCanvas(ci, i, slot, selected) {
     const g = geo(UI_R);
     const k = dpr();
@@ -704,25 +814,12 @@
     ctx.scale(k, k);
     drawSlot(ctx, 0, 0, UI_R, slot, { selected, empty: !slot });
     cv.title = slot ? `第 ${i + 1} 招：${label("skills", slot.skill)}` + (slot.effect ? `（${label("effects", slot.effect)}）` : "") + "\n" + GRIMOIRE_HINT : "點這格，再從右邊選技能";
-    if (slot) bindGrimoire(cv, slot.skill);
+    if (slot) bindGrimoire(cv, slot.skill, true);
     cv.onclick = () => { sel = { c: ci, i }; insertAt = null; render(); setPickerOpen(true); };
-    if (slot) {
-      cv.draggable = true;
-      cv.ondragstart = (e) => { e.dataTransfer.setData("text/plain", JSON.stringify({ ci, i })); };
-    }
-    cv.ondragover = (e) => { e.preventDefault(); cv.classList.add("dragover"); };
-    cv.ondragleave = () => cv.classList.remove("dragover");
-    cv.ondrop = (e) => {
-      e.preventDefault(); cv.classList.remove("dragover");
-      try {
-        const d = JSON.parse(e.dataTransfer.getData("text/plain"));
-        if (d.ci === ci) moveSlot(ci, d.i, i);
-        else toast("只能在同一組連擊裡拖曳");
-      } catch (err) { /* ignore */ }
-    };
     const box = el("div", { class: "slot" + (selected ? " on" : "") +
       (insertAt !== null && ci === sel.c && i === insertAt ? " ins-here" : "") }, cv);
     box.style.width = g.W + "px";
+    if (slot) { box.dataset.filled = "1"; bindSlotDrag(cv, box, ci, i, slot.skill); }
     if (slot) {
       box.append(el("div", { class: "cap" }, label("skills", slot.skill)));
       if (slot.skill === "Multiple Hunt" && slot.dagger) box.append(el("div", { class: "cap mh" }, "弩＋小刀"));
@@ -815,7 +912,7 @@
         el("input", { type: "checkbox", checked: !!s.dagger, onchange: (e) => {
           if (e.target.checked) s.dagger = true; else delete s.dagger; commit(); } }),
         "弩＋小刀（下一招 MP 減半）") : null,
-      el("span", { class: "hint" }, "電腦上可以直接拖曳技能換位置"),
+      el("span", { class: "hint" }, "可以直接拖曳技能換位置"),
     );
   }
 

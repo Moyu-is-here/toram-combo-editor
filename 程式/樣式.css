@@ -329,6 +329,19 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .help-contact li { display: flex; gap: 10px; }
 .help-contact span { display: inline-block; min-width: 64px; color: #a89577; }
 
+/* 拖曳換位置 */
+.slot { transition: transform .18s ease; }
+.slot canvas { touch-action: pan-y; }
+.drag-ghost { position: fixed; z-index: 100; pointer-events: none; transform: scale(1.12);
+  filter: drop-shadow(0 10px 14px rgba(0,0,0,.75)) brightness(1.12); }
+.slot.drag-src { opacity: .22; }
+.slot.drag-src canvas { outline: 2px dashed #8a6a3a; outline-offset: -4px; border-radius: 50%; }
+body.dragging-slot, body.dragging-slot * { cursor: grabbing !important; user-select: none; }
+.slot.lifted canvas { transform: scale(1.1); filter: brightness(1.2) drop-shadow(0 6px 8px rgba(0,0,0,.6)); transition: transform .15s, filter .15s; }
+@keyframes slotDrop { 0% { transform: scale(1.15); } 55% { transform: scale(.94); } 100% { transform: scale(1); } }
+.slot.dropped canvas { animation: slotDrop .3s ease; }
+.slot[data-filled="1"] canvas { cursor: grab; }
+
 /* 確保 hidden 屬性一定有效（避免被 display:flex 蓋掉） */
 [hidden] { display: none !important; }
 
