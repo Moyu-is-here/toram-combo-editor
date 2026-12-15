@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>托蘭連擊編輯器</title>
+<link rel="stylesheet" href="程式/樣式.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>托蘭連擊編輯器</h1>
+  <div class="actions">
+    <button id="btnAdd" class="primary">＋ 新增連擊</button>
+    <span class="sep"></span>
+    <label>匯出方式
+      <select id="exportMode">
+        <option value="merge">合併成一張</option>
+        <option value="single">每組單獨一張</option>
+      </select>
+    </label>
+    <button id="btnExport" class="primary">匯出勾選的連擊</button>
+    <details class="opts">
+      <summary>圖片選項 ▾</summary>
+      <div class="panel">
+      <label><input type="checkbox" id="optTitle" checked> 顯示連擊名稱</label>
+      <label><input type="checkbox" id="optNames" checked> 圖示下方顯示技能名稱</label>
+      <label><input type="checkbox" id="optNotes" checked> 顯示註解</label>
+      <label><input type="checkbox" id="optMp" checked> 顯示 MP 消耗（畫面和圖片）</label>
+      <label>背景
+        <select id="optBg">
+          <option value="dark">深色（像遊戲）</option>
+          <option value="transparent">透明</option>
+        </select>
+      </label>
+      <label>大小
+        <select id="optScale">
+          <option value="1">標準</option>
+          <option value="1.5" selected>1.5 倍</option>
+          <option value="2">2 倍</option>
+        </select>
+      </label>
+      </div>
+    </details>
+    <details class="opts">
+      <summary>存檔 ▾</summary>
+      <div class="panel">
+      <button id="btnSave">下載存檔 (.json)</button>
+      <button id="btnLoad">讀取存檔</button>
+      <input type="file" id="fileLoad" accept=".json,application/json" hidden>
+      <button id="btnReset" class="danger">全部清空</button>
+      </div>
+    </details>
+  </div>
+</header>
+
+<main class="layout">
+  <section id="combos" class="combos"></section>
+
+  <aside class="picker" id="picker">
+    <div class="picker-head">
+      <div class="tabs">
+        <button data-tab="skills" class="tab on">技能</button>
+        <button data-tab="effects" class="tab">連擊效果</button>
+      </div>
+      <div class="search-row">
+        <input id="search" type="search" placeholder="搜尋技能或技能樹…" autocomplete="off">
+        <select id="groupMode" title="技能列表的分類方式">
+          <option value="default">預設</option>
+          <option value="tree">技能類別</option>
+          <option value="type">輸出／Buff</option>
+          <option value="mp">MP 消耗</option>
+        </select>
+      </div>
+      <div id="filterRow" class="search-row filter-row">
+        <select id="filterGroup" title="只顯示這個技能樹或大分類"><option value="">篩選：全部技能樹</option></select>
+        <select id="filterType" title="只顯示輸出或 Buff 技能">
+          <option value="">全部類型</option>
+          <option value="dmg">只看輸出</option>
+          <option value="buff">只看 Buff／輔助</option>
+        </select>
+        <button id="filterClear" title="清除搜尋和篩選">清除</button>
+      </div>
+    </div>
+    <div id="selInfo" class="sel-info"></div>
+    <div id="recentWrap" class="recent-wrap">
+      <div class="label">最近用過</div>
+      <div id="recent" class="grid small"></div>
+    </div>
+    <div id="grid" class="grid"></div>
+  </aside>
+</main>
+
+<footer class="site-foot">
+  技能名稱、連擊限制、MP 與連擊效果資料來自 <a href="https://cy-grimoire.com/" target="_blank" rel="noopener">布偶的魔法書</a>，部分補充自 <a href="https://coryn.club/" target="_blank" rel="noopener">Coryn Club</a>。技能圖示版權屬於 Asobimo《托蘭異世錄 Toram Online》。
+</footer>
+
+<div id="toast" class="toast"></div>
+<div id="tip" class="tip" hidden></div>
+
+<script src="程式/圖示資料.js"></script>
+<script src="程式/技能名稱.js"></script>
+<script src="程式/連擊限制.js"></script>
+<script src="程式/技能分類.js"></script>
+<script src="程式/技能MP.js"></script>
+<script src="程式/編輯器.js"></script>
+</body>
+</html>
