@@ -167,6 +167,48 @@ select, input[type=search], input[type=text] {
 .site-foot { padding: 8px 16px 16px; font-size: 12px; color: #8a7a60; }
 .site-foot a { color: #c9a46a; }
 
+/* ---------- 版面：左右各自捲動 ---------- */
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; overflow: hidden; }
+.topbar { position: static; flex: none; }
+.layout { flex: 1; min-height: 0; padding: 12px 16px; align-items: stretch; }
+.left { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; }
+.left .combos { gap: 14px; }
+.picker { position: static; top: auto; max-height: none; height: 100%; width: clamp(400px, 34vw, 520px); }
+#grid { flex: 1; min-height: 0; overscroll-behavior: contain; }
+.grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 6px; }
+
+/* 右側上方：分三排，留空間 */
+.picker-head { gap: 8px; padding: 10px 12px; }
+.search-row select { flex: none; width: 118px; }
+.filter-bar { display: flex; gap: 6px; align-items: center; }
+.filter-toggle { flex: 1; min-width: 0; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.filter-toggle.on { border-color: #c9a35a; color: #f5d995; }
+.seg { display: flex; flex: none; border: 1px solid #6b5636; border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 5px 9px; background: #1f1a13; }
+.seg button + button { border-left: 1px solid #6b5636; }
+.seg button.on { background: #6b4f22; color: #fff2d0; }
+.filter-panel { max-height: 40vh; overflow-y: auto; overscroll-behavior: contain; padding: 8px 10px;
+  background: #15110c; border: 1px solid #3a3024; border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
+.fgroup { display: flex; flex-direction: column; gap: 4px; }
+.fbig { font-weight: bold; color: #f5d995; display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.ftrees { display: flex; flex-wrap: wrap; gap: 4px 6px; padding-left: 4px; }
+.ftree { display: flex; align-items: center; gap: 4px; font-size: 13px; padding: 2px 8px 2px 4px; border-radius: 12px;
+  background: #221c14; border: 1px solid #3a3024; cursor: pointer; white-space: nowrap; }
+.ftree:has(input:checked) { background: #3d2f17; border-color: #b07a3a; color: #fff2d0; }
+.ftree input, .fbig input { accent-color: #b07a3a; margin: 0; }
+.sel-info { font-size: 13px; padding: 6px 12px; }
+
+/* 手機：維持原本上下排列，整頁捲動 */
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  body { display: block; overflow: auto; }
+  .left { overflow: visible; padding-right: 0; }
+  .layout { padding: 10px 10px 48vh; }
+  .picker { position: fixed; height: auto; width: auto; max-height: 50vh; }
+  .search-row select { width: auto; }
+}
+
 /* 確保 hidden 屬性一定有效（避免被 display:flex 蓋掉） */
 [hidden] { display: none !important; }
 

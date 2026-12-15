@@ -679,10 +679,7 @@
     let loose = false;
     const inGroup = (id) => qt && [TREE_OF[id], BIG_OF[id]].some((g) => g && (fuzzy(qt, g, loose) || qt.includes(norm(g))));
     // 篩選：技能樹／大分類、輸出／Buff
-    const fGroup = document.getElementById("filterGroup").value;
-    const fType = document.getElementById("filterType").value;
-    const passFilter = (id) => (!fGroup || (fGroup.startsWith("big:") ? BIG_OF[id] === fGroup.slice(4) : TREE_OF[id] === fGroup.slice(5))) &&
-      (!fType || TYPE_OF[id] === fType);
+    const passFilter = (id) => (!fTrees.size || fTrees.has(TREE_OF[id])) && (!fType || TYPE_OF[id] === fType);
     const match = (kind, id) => (kind !== "skills" || passFilter(id)) &&
       (!q || fuzzy(q, id, loose) || fuzzy(q, label(kind, id), loose) || (kind === "skills" && inGroup(id)));
     // 先找連續符合的；一個都沒有才改用不連續的模糊比對
@@ -694,6 +691,7 @@
     const mode = document.getElementById("groupMode").value;
     document.getElementById("groupMode").hidden = tab !== "skills";
     document.getElementById("filterRow").hidden = tab !== "skills";
+    if (tab !== "skills") document.getElementById("filterPanel").hidden = true;
     if (tab === "skills") {
       const usable = (id) => IMG.skills[id] && canCombo(id) && match("skills", id);
       const add = (ids) => { for (const id of ids) grid.append(cell("skills", id, () => pickSkill(id))); };
@@ -791,23 +789,52 @@
     renderPicker();
   });
   document.getElementById("search").oninput = renderPicker;
-  (function fillFilter() {
-    const sel = document.getElementById("filterGroup");
-    let og = null, big = null;
-    for (const g of GROUPS) {
-      if (g.big !== big) {
-        big = g.big;
-        sel.append(el("option", { value: "big:" + big }, `【${big}】全部`));
-        og = el("optgroup", { label: big }); sel.append(og);
-      }
-      og.append(el("option", { value: "tree:" + g.tree }, g.tree));
-    }
-  })();
-  for (const id of ["filterGroup", "filterType"]) document.getElementById(id).onchange = renderPicker;
+  // ---------- 篩選（勾選技能樹、輸出／Buff） ----------
+  const FILTER_KEY = "toram-combo-editor-filter";
+  const fTrees = new Set();
+  let fType = "";
+  try {
+    const f = JSON.parse(localStorage.getItem(FILTER_KEY)) || {};
+    (f.trees || []).forEach((t) => fTrees.add(t)); fType = f.type || "";
+  } catch (e) { /* ignore */ }
+  function saveFilter() {
+    try { localStorage.setItem(FILTER_KEY, JSON.stringify({ trees: [...fTrees], type: fType })); } catch (e) { /* ignore */ }
+  }
+  const panel = document.getElementById("filterPanel");
+  const bigs = [...new Set(GROUPS.map((g) => g.big))];
+  for (const big of bigs) {
+    const trees = GROUPS.filter((g) => g.big === big).map((g) => g.tree);
+    const bigBox = el("input", { type: "checkbox", "data-big": big });
+    const box = el("div", { class: "fgroup" },
+      el("label", { class: "fbig" }, bigBox, big),
+      el("div", { class: "ftrees" }, ...trees.map((t) =>
+        el("label", { class: "ftree" }, el("input", { type: "checkbox", "data-tree": t }), t.replace(/技能$/, "")))));
+    panel.append(box);
+    bigBox.onchange = () => { for (const t of trees) bigBox.checked ? fTrees.add(t) : fTrees.delete(t); syncFilter(); };
+  }
+  panel.querySelectorAll("input[data-tree]").forEach((b) => b.onchange = () => {
+    b.checked ? fTrees.add(b.dataset.tree) : fTrees.delete(b.dataset.tree); syncFilter();
+  });
+  function syncFilter(skipRender) {
+    panel.querySelectorAll("input[data-tree]").forEach((b) => { b.checked = fTrees.has(b.dataset.tree); });
+    panel.querySelectorAll("input[data-big]").forEach((b) => {
+      const trees = GROUPS.filter((g) => g.big === b.dataset.big).map((g) => g.tree);
+      const n = trees.filter((t) => fTrees.has(t)).length;
+      b.checked = n === trees.length; b.indeterminate = n > 0 && n < trees.length;
+    });
+    document.querySelectorAll("#filterType button").forEach((b) => b.classList.toggle("on", b.dataset.v === fType));
+    const tg = document.getElementById("filterToggle");
+    tg.textContent = (fTrees.size ? `技能樹（${fTrees.size}）` : "技能樹：全部") + (panel.hidden ? " ▾" : " ▴");
+    tg.classList.toggle("on", fTrees.size > 0);
+    saveFilter();
+    if (!skipRender) renderPicker();
+  }
+  document.getElementById("filterToggle").onclick = () => { panel.hidden = !panel.hidden; syncFilter(true); };
+  document.querySelectorAll("#filterType button").forEach((b) => b.onclick = () => { fType = b.dataset.v; syncFilter(); });
   document.getElementById("filterClear").onclick = () => {
-    document.getElementById("filterGroup").value = ""; document.getElementById("filterType").value = "";
-    document.getElementById("search").value = ""; renderPicker();
+    fTrees.clear(); fType = ""; document.getElementById("search").value = ""; syncFilter();
   };
+  syncFilter(true);
   try { document.getElementById("optMp").checked = localStorage.getItem(MP_KEY) !== "0"; } catch (e) { /* ignore */ }
   document.getElementById("optMp").onchange = (e) => {
     try { localStorage.setItem(MP_KEY, e.target.checked ? "1" : "0"); } catch (err) { /* ignore */ }

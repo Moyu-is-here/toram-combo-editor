@@ -54,7 +54,12 @@
 </header>
 
 <main class="layout">
-  <section id="combos" class="combos"></section>
+  <div class="left" id="left">
+    <section id="combos" class="combos"></section>
+    <footer class="site-foot">
+      技能名稱、連擊限制、MP 與連擊效果資料來自 <a href="https://cy-grimoire.com/" target="_blank" rel="noopener">布偶的魔法書</a>，部分補充自 <a href="https://coryn.club/" target="_blank" rel="noopener">Coryn Club</a>。技能圖示版權屬於 Asobimo《托蘭異世錄 Toram Online》。
+    </footer>
+  </div>
 
   <aside class="picker" id="picker">
     <div class="picker-head">
@@ -71,15 +76,14 @@
           <option value="mp">MP 消耗</option>
         </select>
       </div>
-      <div id="filterRow" class="search-row filter-row">
-        <select id="filterGroup" title="只顯示這個技能樹或大分類"><option value="">篩選：全部技能樹</option></select>
-        <select id="filterType" title="只顯示輸出或 Buff 技能">
-          <option value="">全部類型</option>
-          <option value="dmg">只看輸出</option>
-          <option value="buff">只看 Buff／輔助</option>
-        </select>
+      <div id="filterRow" class="filter-bar">
+        <button id="filterToggle" class="filter-toggle" title="勾選要顯示的技能樹">技能樹：全部 ▾</button>
+        <div id="filterType" class="seg" title="只看輸出或 Buff">
+          <button data-v="">全部</button><button data-v="dmg">輸出</button><button data-v="buff">Buff</button>
+        </div>
         <button id="filterClear" title="清除搜尋和篩選">清除</button>
       </div>
+      <div id="filterPanel" class="filter-panel" hidden></div>
     </div>
     <div id="selInfo" class="sel-info"></div>
     <div id="recentWrap" class="recent-wrap">
@@ -90,9 +94,6 @@
   </aside>
 </main>
 
-<footer class="site-foot">
-  技能名稱、連擊限制、MP 與連擊效果資料來自 <a href="https://cy-grimoire.com/" target="_blank" rel="noopener">布偶的魔法書</a>，部分補充自 <a href="https://coryn.club/" target="_blank" rel="noopener">Coryn Club</a>。技能圖示版權屬於 Asobimo《托蘭異世錄 Toram Online》。
-</footer>
 
 <div id="toast" class="toast"></div>
 <div id="tip" class="tip" hidden></div>
