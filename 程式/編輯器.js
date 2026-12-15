@@ -119,6 +119,7 @@
   // ---------- 狀態 ----------
   let state = load() || { combos: [newCombo(1)] };
   let sel = { c: 0, i: 0 };
+  let insertAt = null; // 插入模式：下一個選的技能插在這個位置（null = 一般模式，選技能會取代該格）
   let tab = "skills";
   let recent = loadRecent();
 
@@ -442,6 +443,16 @@
   function pickSkill(id) {
     const c = curCombo(); if (!c) return;
     if (!canCombo(id)) { toast(`${label("skills", id)}：${RULE_TEXT[RULES[id]]}`); return; }
+    if (insertAt !== null) {
+      if (c.slots.length >= MAX_SLOTS) { toast("一組連擊最多 10 招"); return; }
+      if (insertAt === 0 && notLead(id)) { toast(`${label("skills", id)}：${RULE_TEXT.notLead}`); return; }
+      if (c.slots.some((x) => x.skill === id)) { toast(`${label("skills", id)} 已經在這組連擊裡了`); return; }
+      c.slots.splice(insertAt, 0, { skill: id, effect: null, note: "" });
+      pushRecent(id);
+      sel.i = insertAt; insertAt = null;
+      commit(); toast(`已插入「${label("skills", id)}」到第 ${sel.i + 1} 招`);
+      return;
+    }
     if (sel.i === 0 && notLead(id)) { toast(`${label("skills", id)}：${RULE_TEXT.notLead}`); return; }
     if (c.slots.some((x, i) => x.skill === id && i !== sel.i)) { toast(`${label("skills", id)} 已經在這組連擊裡了`); return; }
     if (sel.i < c.slots.length) {
@@ -488,7 +499,7 @@
     commit();
   }
 
-  function commit() { save(); render(); }
+  function commit() { insertAt = null; save(); render(); }
 
   // ---------- 畫面 ----------
   const UI_R = 34;
@@ -504,7 +515,7 @@
     ctx.scale(k, k);
     drawSlot(ctx, 0, 0, UI_R, slot, { selected, empty: !slot });
     cv.title = slot ? `第 ${i + 1} 招：${label("skills", slot.skill)}` + (slot.effect ? `（${label("effects", slot.effect)}）` : "") : "點這格，再從右邊選技能";
-    cv.onclick = () => { sel = { c: ci, i }; render(); };
+    cv.onclick = () => { sel = { c: ci, i }; insertAt = null; render(); setPickerOpen(true); };
     if (slot) {
       cv.draggable = true;
       cv.ondragstart = (e) => { e.dataTransfer.setData("text/plain", JSON.stringify({ ci, i })); };
@@ -519,7 +530,8 @@
         else toast("只能在同一組連擊裡拖曳");
       } catch (err) { /* ignore */ }
     };
-    const box = el("div", { class: "slot" + (selected ? " on" : "") }, cv);
+    const box = el("div", { class: "slot" + (selected ? " on" : "") +
+      (insertAt !== null && ci === sel.c && i === insertAt ? " ins-here" : "") }, cv);
     box.style.width = g.W + "px";
     if (slot) {
       box.append(el("div", { class: "cap" }, label("skills", slot.skill)));
@@ -599,10 +611,20 @@
       el("button", { disabled: !has || sel.i >= c.slots.length - 1, onclick: () => moveSlot(sel.c, sel.i, sel.i + 1) }, "右移 ▶"),
       el("button", { disabled: !has, onclick: removeSlot }, "移除這招"),
       el("button", { disabled: !(s && s.effect), onclick: () => pickEffect(null) }, "清除效果"),
+      el("button", { class: insertAt === sel.i && has ? "on" : "", disabled: !has || c.slots.length >= MAX_SLOTS,
+        title: "在這招前面插入一招：按下後再從右邊選技能", onclick: () => toggleInsert(sel.i) }, "向前插入"),
+      el("button", { class: insertAt === sel.i + 1 && has ? "on" : "", disabled: !has || c.slots.length >= MAX_SLOTS,
+        title: "在這招後面插入一招：按下後再從右邊選技能", onclick: () => toggleInsert(sel.i + 1) }, "向後插入"),
       el("input", { type: "text", class: "slot-note", disabled: !has, value: s ? s.note || "" : "",
         oninput: (e) => { s.note = e.target.value; save(); updateCaption(); } }),
       el("span", { class: "hint" }, "電腦上可以直接拖曳技能換位置"),
     );
+  }
+
+  function toggleInsert(at) {
+    insertAt = insertAt === at ? null : at;
+    render(); setPickerOpen(true);
+    if (insertAt !== null) toast(`插入模式：從右邊選一個技能，會插在第 ${at + 1} 招的位置（Esc 取消）`);
   }
 
   // 打註解時只更新那一格的小字，避免整個畫面重畫讓輸入框失焦
@@ -645,7 +667,9 @@
     let t = `${c.name || "連擊"}・第 ${sel.i + 1} 招`;
     if (s) t += `：${label("skills", s.skill)}` + (s.effect ? ` ＋ ${label("effects", s.effect)}` : "");
     else t += "（空格，選技能放進來）";
-    if (tab === "skills") t += sel.i === 0 ? "　※反灰：不能當第一招或已在這組裡" : "　※反灰：已在這組連擊裡";
+    if (insertAt !== null) t = `${c.name || "連擊"}・插入模式：選技能插到第 ${insertAt + 1} 招（Esc 取消）`;
+    const firstPos = insertAt !== null ? insertAt === 0 : sel.i === 0;
+    if (tab === "skills") t += firstPos ? "　※反灰：不能當第一招或已在這組裡" : "　※反灰：已在這組連擊裡";
     info.textContent = t;
   }
 
@@ -744,10 +768,12 @@
   // 反灰：選到第一格時不能當第一招的技能，以及這組連擊裡已經有的技能
   function updatePickerOff() {
     const c = curCombo();
-    const used = new Set(c ? c.slots.filter((x, i) => i !== sel.i).map((x) => x.skill) : []);
+    const ins = insertAt !== null;
+    const used = new Set(c ? c.slots.filter((x, i) => ins || i !== sel.i).map((x) => x.skill) : []);
+    const first = ins ? insertAt === 0 : sel.i === 0;
     document.querySelectorAll(".picker .cell[data-id]").forEach((b) => {
       const id = b.dataset.id; if (!id) return;
-      const lead = sel.i === 0 && notLead(id), dup = used.has(id);
+      const lead = first && notLead(id), dup = used.has(id);
       b.classList.toggle("off", lead || dup);
       b.classList.toggle("used", dup);
     });
@@ -881,10 +907,37 @@
   document.addEventListener("keydown", (e) => {
     if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName)) return;
     const c = curCombo(); if (!c) return;
+    if (e.key === "Escape" && insertAt !== null) { insertAt = null; render(); return; }
+    if (e.key.startsWith("Arrow")) insertAt = null;
     if (e.key === "ArrowRight") { sel.i = Math.min(sel.i + 1, Math.min(c.slots.length, MAX_SLOTS - 1)); render(); }
     else if (e.key === "ArrowLeft") { sel.i = Math.max(0, sel.i - 1); render(); }
     else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); removeSlot(); }
   });
+
+  // ---------- 手機版：技能選擇區塊可以往下收起、往上拉開 ----------
+  const isMobile = () => window.matchMedia("(max-width: 860px)").matches;
+  function setPickerOpen(open) {
+    if (!isMobile()) return;
+    document.getElementById("picker").classList.toggle("collapsed", !open);
+    document.body.classList.toggle("picker-collapsed", !open);
+    document.getElementById("handleLabel").textContent = open ? "技能選擇 ▼" : "技能選擇 ▲";
+  }
+  (function () {
+    const handle = document.getElementById("pickerHandle");
+    const picker = document.getElementById("picker");
+    let y0 = null;
+    handle.addEventListener("touchstart", (e) => { y0 = e.touches[0].clientY; }, { passive: true });
+    handle.addEventListener("touchmove", (e) => { if (y0 !== null) e.preventDefault(); }, { passive: false });
+    handle.addEventListener("touchend", (e) => {
+      if (y0 === null) return;
+      const dy = e.changedTouches[0].clientY - y0; y0 = null;
+      if (dy > 30) setPickerOpen(false);
+      else if (dy < -30) setPickerOpen(true);
+      else setPickerOpen(picker.classList.contains("collapsed"));
+      e.preventDefault();
+    });
+    handle.addEventListener("click", () => setPickerOpen(picker.classList.contains("collapsed")));
+  })();
 
   // 給除錯或自動測試用
   window.ToramCombo = { get state() { return state; }, set state(s) { state = sanitize(s); commit(); },

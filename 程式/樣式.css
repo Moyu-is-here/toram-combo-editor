@@ -209,6 +209,25 @@ body { display: flex; flex-direction: column; overflow: hidden; }
   .search-row select { width: auto; }
 }
 
+/* 手機版拉把 */
+.picker-handle { display: none; }
+@media (max-width: 860px) {
+  .picker-handle { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: none;
+    padding: 6px 0 4px; cursor: pointer; touch-action: none; user-select: none;
+    color: #c9b48c; font-size: 12px; border-bottom: 1px solid #3a3024; }
+  .picker-handle .grip { width: 44px; height: 5px; border-radius: 3px; background: #8a6a3a; }
+  .picker.collapsed > :not(.picker-handle) { display: none !important; }
+  .picker.collapsed .picker-handle { border-bottom: 0; }
+  body.picker-collapsed .layout { padding-bottom: 64px; }
+  .slot-tools .hint { display: none; }
+}
+
+/* 同一組連擊裡插入一招 */
+.slot.ins-here { position: relative; }
+.slot.ins-here::before { content: ""; position: absolute; left: -3px; top: 4px; height: 66px; width: 4px;
+  border-radius: 2px; background: #5fd0ff; box-shadow: 0 0 8px #5fd0ff; }
+.slot-tools button.on { background: #1f5fb8; border-color: #4f8ee6; }
+
 /* 確保 hidden 屬性一定有效（避免被 display:flex 蓋掉） */
 [hidden] { display: none !important; }
 
