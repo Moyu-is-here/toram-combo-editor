@@ -57,6 +57,70 @@
   //   補位：該招不扣 MP，改存成「保存MP」給後面的技能用，連擊結束還有剩就扣自己（多個補位時後者覆蓋前者）；
   //   反射：預設沒受到傷害，下一招 MP -100（受到傷害的話就不會減）
   const MP_LIMIT = 2000;
+  // ---------- Ctrl＋右鍵：開啟布偶的魔法書技能頁 ----------
+  const GRIMOIRE = window.TORAM_GRIMOIRE || {};
+  const grimoireUrl = (id) => GRIMOIRE[id] ? "https://cy-grimoire.com/character/skill-info/" + GRIMOIRE[id] : null;
+  const GRIMOIRE_HINT = "（Ctrl＋右鍵：開啟布偶的魔法書）";
+  // ---------- 手機：長按技能圖示跳出技能小卡 ----------
+  let lastTouch = 0, suppressClick = false;
+  function skillSheet(id) {
+    let sh = document.getElementById("skillSheet");
+    if (!sh) {
+      sh = el("div", { id: "skillSheet", class: "sheet-wrap" });
+      sh.addEventListener("click", (e) => { if (e.target === sh) sh.hidden = true; });
+      document.body.append(sh);
+    }
+    const im = IMG.skills[id];
+    const r = RULES[id];
+    const rows = [
+      ["技能樹", TREE_OF[id] ? `${BIG_OF[id]}・${TREE_OF[id]}` : "—"],
+      ["類型", TYPE_OF[id] === "dmg" ? "輸出" : TYPE_OF[id] === "buff" ? "Buff／輔助" : "—"],
+      ["MP", MP[id] == null ? "?" : String(MP[id])],
+      ["連擊", r ? RULE_TEXT[r] : "可以放入連擊"],
+    ];
+    const url = grimoireUrl(id);
+    sh.innerHTML = "";
+    sh.append(el("div", { class: "sheet" },
+      el("div", { class: "sheet-grip" }),
+      el("div", { class: "sheet-head" },
+        im ? el("img", { src: im.src, alt: "" }) : null,
+        el("div", {}, el("div", { class: "sheet-name" }, label("skills", id)), el("div", { class: "sheet-en" }, id))),
+      el("div", { class: "sheet-rows" }, ...rows.map(([k, v]) => el("div", { class: "sheet-row" }, el("span", {}, k), el("b", {}, v)))),
+      el("div", { class: "sheet-btns" },
+        url ? el("a", { class: "sheet-link", href: url, target: "_blank", rel: "noopener" }, "在布偶的魔法書查看")
+          : el("span", { class: "sheet-none" }, "布偶的魔法書沒有這個技能的頁面"),
+        el("button", { onclick: () => { sh.hidden = true; } }, "關閉"))));
+    sh.hidden = false;
+  }
+  function bindLongPress(node, id) {
+    let timer = null, x0 = 0, y0 = 0;
+    const cancel = () => { clearTimeout(timer); timer = null; };
+    node.addEventListener("pointerdown", (e) => {
+      if (e.pointerType !== "touch") return;
+      lastTouch = Date.now(); x0 = e.clientX; y0 = e.clientY; cancel(); suppressClick = false;
+      timer = setTimeout(() => { timer = null; suppressClick = true; skillSheet(id); if (navigator.vibrate) navigator.vibrate(15); }, 500);
+    });
+    node.addEventListener("pointermove", (e) => { if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel(); });
+    ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => node.addEventListener(ev, () => {
+      cancel();
+      // 長按放開後若沒有產生點擊，也要清掉，免得吞掉下一次點擊
+      if (suppressClick) setTimeout(() => { suppressClick = false; }, 400);
+    }));
+    // 長按後放開手指產生的那次點擊不要算（不然會把技能放進連擊）
+    node.addEventListener("click", (e) => { if (suppressClick) { suppressClick = false; e.stopImmediatePropagation(); e.preventDefault(); } }, true);
+  }
+  function bindGrimoire(node, id) {
+    bindLongPress(node, id);
+    node.addEventListener("contextmenu", (e) => {
+      // 手機長按會觸發右鍵選單，擋掉
+      if (Date.now() - lastTouch < 1500) { e.preventDefault(); return; }
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const url = grimoireUrl(id);
+      e.preventDefault();
+      if (!url) { toast("布偶的魔法書沒有這個技能的頁面"); return; }
+      window.open(url, "_blank", "noopener");
+    });
+  }
   function computeMP(c) {
     const per = [], notes = new Set();
     let halve = false, asura = false, reflect = false, refund = false;
@@ -639,7 +703,8 @@
     const ctx = cv.getContext("2d");
     ctx.scale(k, k);
     drawSlot(ctx, 0, 0, UI_R, slot, { selected, empty: !slot });
-    cv.title = slot ? `第 ${i + 1} 招：${label("skills", slot.skill)}` + (slot.effect ? `（${label("effects", slot.effect)}）` : "") : "點這格，再從右邊選技能";
+    cv.title = slot ? `第 ${i + 1} 招：${label("skills", slot.skill)}` + (slot.effect ? `（${label("effects", slot.effect)}）` : "") + "\n" + GRIMOIRE_HINT : "點這格，再從右邊選技能";
+    if (slot) bindGrimoire(cv, slot.skill);
     cv.onclick = () => { sel = { c: ci, i }; insertAt = null; render(); setPickerOpen(true); };
     if (slot) {
       cv.draggable = true;
@@ -815,6 +880,7 @@
       el("span", {}, label(kind, id)));
     if (r === "notLead") b.append(el("em", { class: "tag" }, "不能當第一招"));
     if (kind === "skills" && showMp()) b.append(el("em", { class: "mpv" }, MP[id] == null ? "MP ?" : `MP ${MP[id]}`));
+    if (kind === "skills") { bindGrimoire(b, id); b.title += GRIMOIRE_HINT; }
     const info = kind === "effects" && (window.TORAM_EFFECT_INFO || {})[id];
     if (info) {
       b.removeAttribute("title");
@@ -1013,6 +1079,12 @@
     boxes[boxes.length - 1].scrollIntoView({ behavior: "smooth", block: "center" });
   };
   document.getElementById("btnExport").onclick = exportChecked;
+  // 操作說明
+  const helpModal = document.getElementById("helpModal");
+  document.getElementById("btnHelp").onclick = () => { helpModal.hidden = false; };
+  document.getElementById("helpClose").onclick = () => { helpModal.hidden = true; };
+  helpModal.addEventListener("click", (e) => { if (e.target === helpModal) helpModal.hidden = true; });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !helpModal.hidden) helpModal.hidden = true; });
   document.getElementById("btnSave").onclick = () => {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
     const a = document.createElement("a");

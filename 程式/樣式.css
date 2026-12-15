@@ -291,6 +291,44 @@ body { display: flex; flex-direction: column; overflow: hidden; }
 .cap.md .md-li { padding-left: 1em; } .cap.md .md-h { font-size: 1.05em; }
 .cap.mp.brk { color: #ff7a6b; }
 
+/* 手機：長按技能小卡 */
+.cell, .cell img, .slot canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+.sheet-wrap { position: fixed; inset: 0; z-index: 80; background: rgba(0,0,0,.55); display: flex; align-items: flex-end; justify-content: center; }
+.sheet { width: 100%; max-width: 520px; background: #15110c; border: 2px solid #8a6a3a; border-bottom: 0;
+  border-radius: 14px 14px 0 0; padding: 8px 16px calc(16px + env(safe-area-inset-bottom)); box-shadow: 0 -6px 20px rgba(0,0,0,.6); }
+.sheet-grip { width: 44px; height: 5px; border-radius: 3px; background: #8a6a3a; margin: 0 auto 10px; }
+.sheet-head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+.sheet-head img { width: 52px; height: 52px; border-radius: 50%; border: 3px solid #a8803f; background: #000; }
+.sheet-name { font-size: 18px; font-weight: bold; color: #f5d995; }
+.sheet-en { font-size: 12px; color: #8a7a60; }
+.sheet-rows { display: grid; gap: 4px; margin-bottom: 14px; }
+.sheet-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 2px; border-bottom: 1px solid #2c2418; font-size: 14px; }
+.sheet-row span { color: #a89577; } .sheet-row b { color: #eee4d2; font-weight: normal; text-align: right; }
+.sheet-btns { display: flex; gap: 8px; }
+.sheet-link { flex: 1; text-align: center; padding: 10px; border-radius: 8px; background: #1f5fb8; border: 1px solid #4f8ee6;
+  color: #fff; text-decoration: none; font-size: 15px; }
+.sheet-none { flex: 1; color: #a89577; font-size: 13px; align-self: center; }
+.sheet-btns button { padding: 10px 16px; }
+
+/* 操作說明 */
+.help-wrap { position: fixed; inset: 0; z-index: 90; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.help { width: 100%; max-width: 720px; max-height: 100%; display: flex; flex-direction: column; background: #15110c;
+  border: 2px solid #8a6a3a; border-radius: 12px; box-shadow: 0 10px 30px rgba(0,0,0,.7); }
+.help-top { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px; border-bottom: 1px solid #3a3024; }
+.help-top h2 { margin: 0; font-size: 18px; color: #f5d995; }
+.help-body { overflow-y: auto; overscroll-behavior: contain; padding: 4px 20px 18px; font-size: 14px; line-height: 1.65; color: #e6dcc8; }
+.help-body h3 { margin: 16px 0 4px; font-size: 15px; color: #f5d995; border-left: 3px solid #b07a3a; padding-left: 8px; }
+.help-body ul { margin: 0; padding-left: 1.3em; }
+.help-body li { margin: 2px 0; }
+.help-body b { color: #fff2d0; }
+.help-body code { font-family: Consolas, monospace; background: rgba(255,255,255,.08); padding: 0 4px; border-radius: 3px; color: #ffd9a0; }
+.help-body a { color: #7fc4ff; }
+.help-author { margin-top: 18px; padding: 12px 14px; border: 1px solid #6b5636; border-radius: 10px; background: #1d1710; }
+.help-author-name { font-size: 16px; font-weight: bold; color: #f5d995; margin-bottom: 4px; }
+.help-contact { list-style: none; padding: 0 !important; margin-top: 6px !important; display: grid; gap: 4px; }
+.help-contact li { display: flex; gap: 10px; }
+.help-contact span { display: inline-block; min-width: 64px; color: #a89577; }
+
 /* 確保 hidden 屬性一定有效（避免被 display:flex 蓋掉） */
 [hidden] { display: none !important; }
 
