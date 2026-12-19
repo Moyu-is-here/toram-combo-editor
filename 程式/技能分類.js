@@ -67,7 +67,7 @@ window.TORAM_GROUPS = [
   { big: "技能書", tree: "魔劍技能", icon: "Magic Warrior Mastery",
     dmg: ["Element Slash", "Enchant Sword", "Enchanted Burst", "Ether Flare", "Union Sword"],
     buff: ["Dual Bringer", "Resonance", "Siphon Barrier", "Teleport"] },
-  { big: "技能書", tree: "舞者", icon: "Fairy Dance",
+  { big: "技能書", tree: "舞者技能", icon: "Fairy Dance",
     dmg: ["Nature's Wonders"],
     buff: ["Astute Dance", "Charming Dance", "Elegant Poise", "Fairy Dance", "Frenzy Dance", "Spirited Dance"] },
   { big: "技能書", tree: "吟遊詩人", icon: "Healing Song",
